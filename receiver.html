@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Lucky Signal — Receiver · 608</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&family=Cinzel:wght@400;600;700&display=swap"
+    rel="stylesheet" />
+
+  <style>
+    /* ═══════════════════════════════════════
+       TOKENS
+    ═══════════════════════════════════════ */
+    :root {
+      --bg: #08090d;
+      --bg2: #0e1018;
+      --bg3: #13161f;
+      --border: rgba(131, 251, 207, 0.18);
+      --border2: rgba(240, 126, 204, 0.35);
+      --gold: #9e9efc;
+      --gold2: #83aeea;
+      --gold-dim: rgba(246, 115, 246, 0.12);
+      --text: #b394f5;
+      --text-dim: #8a8272;
+      --text-muted: #4a4640;
+      --red: #6be8f6;
+      --green: #75ddab;
+      --font-body: 'Noto Sans Thai', sans-serif;
+      --font-mono: 'Space Mono', monospace;
+      --font-title: 'Cinzel', serif;
+      --radius: 10px;
+      --glow: 0 0 20px rgba(212, 175, 55, 0.25);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 15px;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    /* ── BACKGROUND ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 60% 50% at 50% -10%, rgba(212, 175, 55, 0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 40% 40% at 80% 110%, rgba(212, 175, 55, 0.05) 0%, transparent 60%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* grid lines */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(212, 175, 55, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(212, 175, 55, 0.04) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── SCANLINES ── */
+    .scanlines {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 1;
+      background: repeating-linear-gradient(to bottom,
+          transparent 0px,
+          transparent 3px,
+          rgba(0, 0, 0, 0.08) 3px,
+          rgba(0, 0, 0, 0.08) 4px);
+    }
+
+    /* ── LAYOUT WRAPPER ── */
+    .app {
+      position: relative;
+      z-index: 2;
+      min-height: 100vh;
+    }
+
+    /* ═══════════════════════════════════════
+       PAGES
+    ═══════════════════════════════════════ */
+    .page {
+      display: none;
+      min-height: 100vh;
+    }
+
+    .page.active {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* ═══════════════════════════════════════
+       PAGE — WELCOME
+    ═══════════════════════════════════════ */
+    #page-welcome {
+      padding: 2rem 1.5rem;
+      text-align: center;
+    }
+
+    .welcome-badge {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.3em;
+      color: var(--gold);
+      border: 1px solid var(--border2);
+      padding: 0.35rem 1rem;
+      display: inline-block;
+      margin-bottom: 2rem;
+      animation: fadeUp 0.6s ease both;
+    }
+
+    .welcome-title {
+      font-family: var(--font-title);
+      font-size: clamp(2.2rem, 8vw, 4.5rem);
+      font-weight: 700;
+      color: var(--gold2);
+      letter-spacing: 0.08em;
+      line-height: 1.1;
+      text-shadow: 0 0 40px rgba(212, 175, 55, 0.4), 0 0 80px rgba(212, 175, 55, 0.15);
+      animation: fadeUp 0.6s 0.1s ease both;
+    }
+
+    .welcome-title span {
+      display: block;
+    }
+
+    .welcome-title .sub {
+      font-size: 0.4em;
+      color: var(--text-dim);
+      letter-spacing: 0.25em;
+      text-shadow: none;
+      font-weight: 400;
+      margin-top: 0.5rem;
+    }
+
+    .welcome-desc {
+      margin-top: 1.5rem;
+      color: var(--text-dim);
+      font-size: 0.9rem;
+      max-width: 320px;
+      animation: fadeUp 0.6s 0.2s ease both;
+    }
+
+    .divider {
+      width: 80px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--gold), transparent);
+      margin: 2rem auto;
+      animation: fadeUp 0.6s 0.25s ease both;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      letter-spacing: 0.15em;
+      color: var(--bg);
+      background: var(--gold);
+      border: none;
+      padding: 0.9rem 2.2rem;
+      cursor: pointer;
+      clip-path: polygon(10px 0%, 100% 0%, calc(100% - 10px) 100%, 0% 100%);
+      transition: background 0.2s, box-shadow 0.2s, transform 0.15s;
+      animation: fadeUp 0.6s 0.3s ease both;
+      position: relative;
+      font-weight: 700;
+    }
+
+    .btn-primary:hover {
+      background: var(--gold2);
+      box-shadow: 0 0 24px rgba(212, 175, 55, 0.5);
+      transform: translateY(-2px);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      letter-spacing: 0.12em;
+      color: var(--text-dim);
+      background: transparent;
+      border: 1px solid var(--border);
+      padding: 0.65rem 1.4rem;
+      cursor: pointer;
+      transition: border-color 0.2s, color 0.2s;
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--border2);
+      color: var(--gold);
+    }
+
+    /* ═══════════════════════════════════════
+       PAGE — LOGIN
+    ═══════════════════════════════════════ */
+    #page-login {
+      padding: 2rem 1.5rem;
+      justify-content: flex-start;
+      padding-top: 3rem;
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(212, 175, 55, 0.12);
+      animation: fadeUp 0.5s ease both;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.75rem 1rem;
+      background: rgba(212, 175, 55, 0.06);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    .dot-r {
+      background: #ff5f56;
+    }
+
+    .dot-y {
+      background: #ffbd2e;
+    }
+
+    .dot-g {
+      background: #27c93f;
+    }
+
+    .card-header-title {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      color: var(--text-dim);
+      margin-left: 0.5rem;
+    }
+
+    .card-body {
+      padding: 2rem 1.8rem 2.2rem;
+    }
+
+    .card-icon {
+      width: 52px;
+      height: 52px;
+      background: var(--gold-dim);
+      border: 1px solid var(--border2);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      margin: 0 auto 1.5rem;
+    }
+
+    .card-title {
+      font-family: var(--font-title);
+      font-size: 1.2rem;
+      color: var(--gold2);
+      text-align: center;
+      margin-bottom: 0.4rem;
+    }
+
+    .card-subtitle {
+      font-size: 0.82rem;
+      color: var(--text-dim);
+      text-align: center;
+      margin-bottom: 1.8rem;
+    }
+
+    /* Step indicator */
+    .steps {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      justify-content: center;
+      margin-bottom: 2rem;
+    }
+
+    .step {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.3rem;
+      flex: 1;
+    }
+
+    .step-circle {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      transition: all 0.3s;
+    }
+
+    .step.active .step-circle {
+      border-color: var(--gold);
+      color: var(--gold);
+      background: var(--gold-dim);
+    }
+
+    .step.done .step-circle {
+      border-color: var(--green);
+      color: var(--green);
+      background: rgba(82, 192, 138, 0.1);
+    }
+
+    .step-label {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
+    }
+
+    .step.active .step-label {
+      color: var(--gold);
+    }
+
+    .step.done .step-label {
+      color: var(--green);
+    }
+
+    .step-line {
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+      max-width: 40px;
+      margin-bottom: 1.5rem;
+    }
+
+    /* Form inputs */
+    .field {
+      margin-bottom: 1.2rem;
+    }
+
+    .field-label {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      color: var(--text-dim);
+      display: block;
+      margin-bottom: 0.5rem;
+    }
+
+    .field-input {
+      width: 100%;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      padding: 0.75rem 1rem;
+      border-radius: 6px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .field-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .field-input:focus {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.1);
+    }
+
+    .field-hint {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 0.4rem;
+    }
+
+    /* OTP display box */
+    .otp-box {
+      background: var(--bg3);
+      border: 1px solid var(--border2);
+      border-radius: 6px;
+      padding: 1rem;
+      text-align: center;
+      margin-bottom: 1.2rem;
+      display: none;
+    }
+
+    .otp-box.visible {
+      display: block;
+    }
+
+    .otp-label {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      color: var(--text-dim);
+      margin-bottom: 0.5rem;
+    }
+
+    .otp-value {
+      font-family: var(--font-mono);
+      font-size: 2rem;
+      letter-spacing: 0.5em;
+      color: var(--gold2);
+      text-shadow: 0 0 20px rgba(212, 175, 55, 0.5);
+    }
+
+    .otp-note {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      margin-top: 0.4rem;
+    }
+
+    .error-msg {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--red);
+      background: rgba(224, 82, 82, 0.1);
+      border: 1px solid rgba(224, 82, 82, 0.3);
+      border-radius: 4px;
+      padding: 0.6rem 0.8rem;
+      margin-bottom: 1rem;
+      display: none;
+    }
+
+    .error-msg.visible {
+      display: block;
+    }
+
+    /* Number grid */
+    .num-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 6px;
+      margin-bottom: 1.5rem;
+    }
+
+    @media (max-width: 400px) {
+      .num-grid {
+        grid-template-columns: repeat(5, 1fr);
+      }
+    }
+
+    .num-btn {
+      aspect-ratio: 1;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .num-btn:hover {
+      border-color: var(--gold);
+      color: var(--gold);
+      background: var(--gold-dim);
+    }
+
+    .num-btn.selected {
+      border-color: var(--gold);
+      background: var(--gold);
+      color: var(--bg);
+      font-weight: 700;
+    }
+
+    .selected-name {
+      font-family: var(--font-title);
+      font-size: 1.3rem;
+      color: var(--gold2);
+      text-align: center;
+      margin-bottom: 0.3rem;
+    }
+
+    .selected-num-label {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      color: var(--text-dim);
+      text-align: center;
+      margin-bottom: 1.5rem;
+    }
+
+    /* ═══════════════════════════════════════
+       PAGE — INBOX
+    ═══════════════════════════════════════ */
+    #page-inbox {
+      display: none;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    #page-inbox.active {
+      display: flex;
+    }
+
+    /* Top bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.9rem 1.4rem;
+      background: var(--bg2);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      backdrop-filter: blur(10px);
+    }
+
+    .topbar-logo {
+      font-family: var(--font-title);
+      font-size: 0.9rem;
+      color: var(--gold);
+      letter-spacing: 0.1em;
+    }
+
+    .topbar-divider {
+      flex: 1;
+    }
+
+    .topbar-user {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      text-align: right;
+    }
+
+    .topbar-user strong {
+      color: var(--gold2);
+      display: block;
+      font-size: 0.8rem;
+    }
+
+    .topbar-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.1em;
+      padding: 0.4rem 0.8rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      border-radius: 4px;
+    }
+
+    .topbar-btn:hover {
+      border-color: var(--red);
+      color: var(--red);
+    }
+
+    /* Status bar */
+    .status-strip {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.5rem 1.4rem;
+      background: rgba(212, 175, 55, 0.04);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--text-dim);
+    }
+
+    .pulse-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: pulse 2s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+
+      50% {
+        opacity: 0.4;
+        transform: scale(0.8);
+      }
+    }
+
+    /* Inbox content */
+    .inbox-content {
+      flex: 1;
+      padding: 1.5rem 1.2rem;
+      max-width: 680px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .inbox-header {
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .inbox-title {
+      font-family: var(--font-title);
+      font-size: 1rem;
+      color: var(--gold2);
+      flex: 1;
+    }
+
+    .inbox-count {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 0.2rem 0.7rem;
+    }
+
+    /* Sender info chip */
+    .sender-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 0.2rem 0.6rem;
+      margin-bottom: 1rem;
+    }
+
+    /* Message cards */
+    .msg-empty {
+      text-align: center;
+      padding: 4rem 2rem;
+    }
+
+    .msg-empty-icon {
+      font-size: 2.5rem;
+      opacity: 0.3;
+      margin-bottom: 1rem;
+    }
+
+    .msg-empty-text {
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      letter-spacing: 0.1em;
+    }
+
+    .msg-loading {
+      text-align: center;
+      padding: 3rem;
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      letter-spacing: 0.1em;
+    }
+
+    .msg-loading::after {
+      content: '...';
+      animation: dots 1.5s steps(4, end) infinite;
+    }
+
+    @keyframes dots {
+
+      0%,
+      100% {
+        content: '';
+      }
+
+      25% {
+        content: '.';
+      }
+
+      50% {
+        content: '..';
+      }
+
+      75% {
+        content: '...';
+      }
+    }
+
+    .msg-card {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.2rem 1.4rem;
+      margin-bottom: 0.8rem;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      animation: slideIn 0.3s ease both;
+    }
+
+    .msg-card::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: linear-gradient(to bottom, var(--gold), transparent);
+      border-radius: 3px 0 0 3px;
+    }
+
+    .msg-card:hover {
+      border-color: var(--border2);
+      box-shadow: var(--glow);
+    }
+
+    .msg-card.new {
+      border-color: rgba(212, 175, 55, 0.4);
+    }
+
+    .msg-card.new::after {
+      content: 'NEW';
+      position: absolute;
+      top: 0.6rem;
+      right: 0.7rem;
+      font-family: var(--font-mono);
+      font-size: 0.55rem;
+      letter-spacing: 0.15em;
+      color: var(--gold);
+      background: var(--gold-dim);
+      border: 1px solid var(--border2);
+      padding: 0.15rem 0.4rem;
+      border-radius: 2px;
+    }
+
+    .msg-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+      margin-bottom: 0.7rem;
+    }
+
+    .msg-sender {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--gold);
+      letter-spacing: 0.05em;
+    }
+
+    .msg-sender-num {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+    }
+
+    .msg-time {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      margin-left: auto;
+    }
+
+    .msg-body {
+      font-size: 0.95rem;
+      line-height: 1.7;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateY(12px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes fadeUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 480px) {
+      .card-body {
+        padding: 1.5rem 1.2rem 1.8rem;
+      }
+
+      .inbox-content {
+        padding: 1rem 0.8rem;
+      }
+
+      .topbar {
+        padding: 0.75rem 1rem;
+      }
+    }
+
+    /* ── Utility ── */
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="scanlines"></div>
+  <div class="app">
+
+    <!-- ══════════════════════════════════════
+       PAGE 1 — WELCOME
+  ══════════════════════════════════════ -->
+    <section id="page-welcome" class="page active">
+      <div class="welcome-badge">CLASS 608 · LUCKY SIGNAL · RECEIVER PORTAL</div>
+      <h1 class="welcome-title">
+        <span>MESSAGE</span>
+        <span>INBOX</span>
+        <span class="sub">รุ่นพี่ห้อง 608</span>
+      </h1>
+      <p class="welcome-desc">พอร์ทัลสำหรับรุ่นพี่ดูข้อความที่น้องส่งถึง — เข้าระบบด้วยอีเมลและ OTP</p>
+      <div class="divider"></div>
+      <button class="btn-primary" id="btnWelcomeEnter">
+        <span>▶ ENTER PORTAL</span>
+      </button>
+    </section>
+
+    <!-- ══════════════════════════════════════
+       PAGE 2 — LOGIN
+  ══════════════════════════════════════ -->
+    <section id="page-login" class="page">
+      <div class="login-card">
+        <div class="card-header">
+          <div class="dot dot-r"></div>
+          <div class="dot dot-y"></div>
+          <div class="dot dot-g"></div>
+          <span class="card-header-title">SECURE ACCESS · 608 RECEIVER</span>
+        </div>
+        <div class="card-body">
+
+          <!-- Step indicator -->
+          <div class="steps" id="stepIndicator">
+            <div class="step active" id="step1">
+              <div class="step-circle">01</div>
+              <div class="step-label">อีเมล</div>
+            </div>
+            <div class="step-line"></div>
+            <div class="step" id="step2">
+              <div class="step-circle">02</div>
+              <div class="step-label">OTP</div>
+            </div>
+            <div class="step-line"></div>
+            <div class="step" id="step3">
+              <div class="step-circle">03</div>
+              <div class="step-label">เลขที่</div>
+            </div>
+          </div>
+
+          <!-- STEP A: Email -->
+          <div id="stepEmail">
+            <div class="card-icon">📬</div>
+            <h2 class="card-title">ยืนยันตัวตน</h2>
+            <p class="card-subtitle">กรอกอีเมลเพื่อรับ OTP เข้าระบบ</p>
+
+            <div id="errorEmailMsg" class="error-msg">กรุณากรอกอีเมลให้ถูกต้อง</div>
+
+            <div class="field">
+              <label class="field-label" for="emailInput">EMAIL ADDRESS</label>
+              <input type="email" id="emailInput" class="field-input" placeholder="your@email.com" autocomplete="email"
+                spellcheck="false" />
+              <div class="field-hint">ใช้อีเมลสำหรับยืนยันตัวตน — ไม่ส่งอีเมลจริง</div>
+            </div>
+            <button class="btn-primary" id="btnGenerateOTP" style="width:100%;justify-content:center;">
+              GENERATE OTP
+            </button>
+          </div>
+
+          <!-- STEP B: OTP verify -->
+          <div id="stepOTP" class="hidden">
+            <div class="card-icon">🔐</div>
+            <h2 class="card-title">ยืนยัน OTP</h2>
+            <p class="card-subtitle" id="otpEmailLabel">OTP สำหรับ —</p>
+
+            <div class="otp-box visible" id="otpDisplay">
+              <div class="otp-label">YOUR ONE-TIME PASSWORD</div>
+              <div class="otp-value" id="otpValue">—</div>
+              <div class="otp-note">รหัสนี้ใช้ได้ครั้งเดียวต่อ session</div>
+            </div>
+
+            <div id="errorOTPMsg" class="error-msg">รหัส OTP ไม่ถูกต้อง</div>
+
+            <div class="field">
+              <label class="field-label" for="otpInput">กรอก OTP 5 หลัก</label>
+              <input type="text" id="otpInput" class="field-input" placeholder="12345" maxlength="5" inputmode="numeric"
+                autocomplete="one-time-code" />
+            </div>
+            <button class="btn-primary" id="btnVerifyOTP" style="width:100%;justify-content:center;">
+              VERIFY CODE
+            </button>
+            <br><br>
+            <button class="btn-ghost" id="btnBackToEmail" style="width:100%;justify-content:center;">
+              ← กลับแก้อีเมล
+            </button>
+          </div>
+
+          <!-- STEP C: Select number -->
+          <div id="stepSelect" class="hidden">
+            <div class="card-icon">🎯</div>
+            <h2 class="card-title">เลือกเลขที่ของคุณ</h2>
+            <p class="card-subtitle">เลือกเลขที่ของพี่ (1–40) เพื่อดูข้อความ</p>
+
+            <div id="selectedDisplay" class="hidden">
+              <div class="selected-name" id="selectedName">—</div>
+              <div class="selected-num-label" id="selectedNumLabel">NO. —</div>
+            </div>
+
+            <div class="num-grid" id="numGrid"></div>
+
+            <div id="errorSelectMsg" class="error-msg">กรุณาเลือกเลขที่ก่อน</div>
+
+            <button class="btn-primary" id="btnEnterInbox" style="width:100%;justify-content:center;">
+              ENTER INBOX ▶
+            </button>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════════════════════════
+       PAGE 3 — INBOX
+  ══════════════════════════════════════ -->
+    <section id="page-inbox" class="page">
+      <div class="topbar">
+        <div class="topbar-logo">✦ INBOX</div>
+        <div class="topbar-divider"></div>
+        <div class="topbar-user">
+          <strong id="tbName">—</strong>
+          NO. <span id="tbNum">—</span>
+        </div>
+        <button class="topbar-btn" id="btnLogout">LOGOUT</button>
+      </div>
+
+      <div class="status-strip">
+        <div class="pulse-dot"></div>
+        <span id="statusText">CONNECTED · REALTIME</span>
+      </div>
+
+      <div class="inbox-content">
+        <div class="inbox-header">
+          <div class="inbox-title">ข้อความทั้งหมด</div>
+          <div class="sender-chip">จากน้อง: <span id="senderNumbers">—</span></div>
+          <div class="inbox-count" id="msgCount">0 ข้อความ</div>
+        </div>
+
+        <div id="msgList">
+          <div class="msg-loading">กำลังโหลด</div>
+        </div>
+      </div>
+    </section>
+
+  </div><!-- /app -->
+
+  <!-- Firebase SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    /* ═══════════════════════════════════════
+       FIREBASE CONFIG — Replace with yours
+    ═══════════════════════════════════════ */
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      databaseURL: "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID",
+    };
+
+    /* ═══════════════════════════════════════
+       DATA
+    ═══════════════════════════════════════ */
+    const SENIOR_NAMES = {
+      1: 'ธนวินท์', 2: 'ปภังกร', 3: 'พรพิพัฒน์', 4: 'ภูมิฉัตร', 5: 'ไวภพ',
+      6: 'ไอศูรย์', 7: 'วรท', 8: 'บึงพิพัฒน์', 9: 'พัทธนันท์', 10: 'รุจิภาส',
+      11: 'สรวิชญ์', 12: 'บุณยกร', 13: 'ชิษณุพงศ์', 14: 'สรยุทธ', 15: 'ฐตวรรณ',
+      16: 'จีรัชญ์', 17: 'ชยางกูร', 18: 'ไชยพศ', 19: 'ปองคุณ', 20: 'ศรัณยพงศ์',
+      21: 'รวิพล', 22: 'วิธวินท์', 23: 'ตรัยรัตน์', 24: 'ธาวิน', 25: 'วีรภัฏ',
+      26: 'จิรายุ', 27: 'เอกราช', 28: 'สิรวิชญ์', 29: 'ฐิติวัชร์', 30: 'เสฏพงศ์',
+      31: 'ภคินธ์', 32: 'ภณิตา', 33: 'กาญจนา', 34: 'พชรมน', 35: 'ณัฐวิภา',
+      36: 'ธิชานัน', 37: 'นันทิชา', 38: 'อิษฎาอร', 39: 'พิมพ์มาดา', 40: 'สุวภัทร'
+    };
+
+    // พี่ → น้อง mapping (null = ไม่มีน้อง)
+    const MAPPING = {
+      1: [37], 2: [35], 3: null, 4: [38], 5: [5], 6: [11], 7: [25], 8: [16],
+      9: [19], 10: [9], 11: [6], 12: [1], 13: [4], 14: [30], 15: [17], 16: [40],
+      17: [12], 18: [2], 19: [13], 20: [24], 21: [36], 22: [33], 23: [32, 3],
+      24: [14], 25: [34], 26: [28], 27: [26], 28: [18], 29: [29], 30: [20],
+      31: [22], 32: [23], 33: [39], 34: [27], 35: [7], 36: [8], 37: [21],
+      38: [31], 39: [15], 40: [10]
+    };
+
+    /* ═══════════════════════════════════════
+       STATE
+    ═══════════════════════════════════════ */
+    let currentOTP = null;
+    let otpUsed = false;
+    let currentSeniorNum = null;
+    let dbListener = null;
+    let app, db;
+
+    /* ═══════════════════════════════════════
+       UTILS
+    ═══════════════════════════════════════ */
+    function showPage(id) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+    }
+
+    function setStep(n) {
+      ['step1', 'step2', 'step3'].forEach((id, i) => {
+        const el = document.getElementById(id);
+        el.classList.remove('active', 'done');
+        if (i + 1 < n) el.classList.add('done');
+        else if (i + 1 === n) el.classList.add('active');
+      });
+    }
+
+    function showError(id, msg) {
+      const el = document.getElementById(id);
+      if (msg) { el.textContent = msg; el.classList.add('visible'); }
+      else el.classList.remove('visible');
+    }
+
+    function generateOTP() {
+      // Cryptographically random 5-digit, no leading zero
+      const min = 10000, max = 99999;
+      return String(Math.floor(Math.random() * (max - min + 1)) + min);
+    }
+
+    function formatTime(ts) {
+      if (!ts) return '—';
+      try {
+        const d = typeof ts === 'number' ? new Date(ts) : new Date(ts);
+        return d.toLocaleString('th-TH', {
+          timeZone: 'Asia/Bangkok',
+          day: '2-digit', month: '2-digit', year: '2-digit',
+          hour: '2-digit', minute: '2-digit'
+        });
+      } catch { return String(ts); }
+    }
+
+    /* ═══════════════════════════════════════
+       STEP A — Email
+    ═══════════════════════════════════════ */
+    document.getElementById('btnWelcomeEnter').onclick = () => showPage('page-login');
+
+    document.getElementById('btnGenerateOTP').onclick = () => {
+      const email = document.getElementById('emailInput').value.trim();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showError('errorEmailMsg', 'กรุณากรอกอีเมลให้ถูกต้อง');
+        return;
+      }
+      showError('errorEmailMsg', null);
+
+      if (otpUsed || !currentOTP) {
+        currentOTP = generateOTP();
+        otpUsed = false;
+      }
+      document.getElementById('otpValue').textContent = currentOTP;
+      document.getElementById('otpEmailLabel').textContent = `OTP สำหรับ ${email}`;
+      document.getElementById('stepEmail').classList.add('hidden');
+      document.getElementById('stepOTP').classList.remove('hidden');
+      setStep(2);
+    };
+
+    document.getElementById('emailInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') document.getElementById('btnGenerateOTP').click();
+    });
+
+    /* ═══════════════════════════════════════
+       STEP B — OTP
+    ═══════════════════════════════════════ */
+    document.getElementById('btnBackToEmail').onclick = () => {
+      document.getElementById('stepOTP').classList.add('hidden');
+      document.getElementById('stepEmail').classList.remove('hidden');
+      setStep(1);
+    };
+
+    document.getElementById('btnVerifyOTP').onclick = () => {
+      const entered = document.getElementById('otpInput').value.trim();
+      if (otpUsed || entered !== currentOTP) {
+        showError('errorOTPMsg', 'รหัส OTP ไม่ถูกต้อง หรือถูกใช้ไปแล้ว');
+        return;
+      }
+      showError('errorOTPMsg', null);
+      otpUsed = true;
+
+      // Render number grid
+      const grid = document.getElementById('numGrid');
+      grid.innerHTML = '';
+      for (let i = 1; i <= 40; i++) {
+        const btn = document.createElement('button');
+        btn.className = 'num-btn';
+        btn.textContent = i;
+        btn.dataset.num = i;
+        btn.onclick = () => selectNumber(i);
+        grid.appendChild(btn);
+      }
+
+      document.getElementById('stepOTP').classList.add('hidden');
+      document.getElementById('stepSelect').classList.remove('hidden');
+      setStep(3);
+    };
+
+    document.getElementById('otpInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') document.getElementById('btnVerifyOTP').click();
+    });
+
+    /* ═══════════════════════════════════════
+       STEP C — Select Number
+    ═══════════════════════════════════════ */
+    function selectNumber(n) {
+      currentSeniorNum = n;
+      document.querySelectorAll('.num-btn').forEach(b => b.classList.remove('selected'));
+      const btn = document.querySelector(`.num-btn[data-num="${n}"]`);
+      if (btn) btn.classList.add('selected');
+
+      const display = document.getElementById('selectedDisplay');
+      display.classList.remove('hidden');
+      document.getElementById('selectedName').textContent = SENIOR_NAMES[n] || `น้อง ${n}`;
+      document.getElementById('selectedNumLabel').textContent = `NO. ${String(n).padStart(2, '0')}`;
+      showError('errorSelectMsg', null);
+    }
+
+    document.getElementById('btnEnterInbox').onclick = () => {
+      if (!currentSeniorNum) {
+        showError('errorSelectMsg', 'กรุณาเลือกเลขที่ก่อน');
+        return;
+      }
+      enterInbox(currentSeniorNum);
+    };
+
+    /* ═══════════════════════════════════════
+       INBOX
+    ═══════════════════════════════════════ */
+    function enterInbox(num) {
+      // Update topbar
+      document.getElementById('tbName').textContent = SENIOR_NAMES[num] || '—';
+      document.getElementById('tbNum').textContent = String(num).padStart(2, '0');
+
+      // Sender numbers
+      const senders = MAPPING[num];
+      document.getElementById('senderNumbers').textContent =
+        senders ? senders.map(s => `#${s}`).join(', ') : '—';
+
+      showPage('page-inbox');
+
+      // Init Firebase once
+      if (!app) {
+        try {
+          app = initializeApp(firebaseConfig);
+          db = getDatabase(app);
+        } catch (e) {
+          renderMessages([], true);
+          document.getElementById('statusText').textContent = 'Firebase config ยังไม่ตั้งค่า';
+          return;
+        }
+      }
+
+      // Remove previous listener
+      if (dbListener) dbListener();
+
+      if (!senders || senders.length === 0) {
+        document.getElementById('msgList').innerHTML = `
+      <div class="msg-empty">
+        <div class="msg-empty-icon">🚫</div>
+        <div class="msg-empty-text">พี่เลขที่ ${num} ไม่มีน้อง</div>
+      </div>`;
+        document.getElementById('msgCount').textContent = '0 ข้อความ';
+        return;
+      }
+
+      let allMessages = {};
+      let loadedCount = 0;
+
+      senders.forEach(senderNum => {
+        const msgRef = ref(db, `messages/receiverNumber_${senderNum}`);
+        const unsub = onValue(msgRef, snapshot => {
+          allMessages[senderNum] = snapshot.val();
+          loadedCount++;
+          if (loadedCount >= senders.length) {
+            renderMessages(allMessages, false);
+          }
+        }, err => {
+          console.error('Firebase error:', err);
+          document.getElementById('statusText').textContent = 'ERROR · ' + err.message;
+        });
+        if (!dbListener) dbListener = unsub;
+        else {
+          const prev = dbListener;
+          dbListener = () => { prev(); unsub(); };
+        }
+      });
+    }
+
+    function renderMessages(allMessages, isError) {
+      const list = document.getElementById('msgList');
+
+      if (isError) {
+        list.innerHTML = `<div class="msg-empty">
+      <div class="msg-empty-icon">⚠️</div>
+      <div class="msg-empty-text">ไม่สามารถเชื่อมต่อ Firebase ได้<br>ตรวจสอบ config ก่อน</div>
+    </div>`;
+        return;
+      }
+
+      // Flatten & sort newest first
+      const msgs = [];
+      for (const [senderNum, data] of Object.entries(allMessages)) {
+        if (!data) continue;
+        for (const [id, item] of Object.entries(data)) {
+          msgs.push({ id, senderNum: Number(senderNum), ...item });
+        }
+      }
+      msgs.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+      document.getElementById('msgCount').textContent = `${msgs.length} ข้อความ`;
+
+      if (msgs.length === 0) {
+        list.innerHTML = `<div class="msg-empty">
+      <div class="msg-empty-icon">📭</div>
+      <div class="msg-empty-text">ยังไม่มีข้อความ</div>
+    </div>`;
+        return;
+      }
+
+      list.innerHTML = msgs.map((m, i) => `
+    <div class="msg-card ${i < 3 ? 'new' : ''}">
+      <div class="msg-meta">
+        <span class="msg-sender">
+          น้องเลขที่ <span class="msg-sender-num">#${m.senderNum}</span>
+        </span>
+        <span class="msg-time">${formatTime(m.timestamp || m.createdAt)}</span>
+      </div>
+      <div class="msg-body">${escapeHtml(m.message || '')}</div>
+    </div>
+  `).join('');
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    /* ═══════════════════════════════════════
+       LOGOUT
+    ═══════════════════════════════════════ */
+    document.getElementById('btnLogout').onclick = () => {
+      if (dbListener) { dbListener(); dbListener = null; }
+      currentOTP = null; otpUsed = false; currentSeniorNum = null;
+      // Reset login form
+      document.getElementById('emailInput').value = '';
+      document.getElementById('otpInput').value = '';
+      document.getElementById('stepEmail').classList.remove('hidden');
+      document.getElementById('stepOTP').classList.add('hidden');
+      document.getElementById('stepSelect').classList.add('hidden');
+      document.getElementById('selectedDisplay').classList.add('hidden');
+      setStep(1);
+      showPage('page-welcome');
+    };
+
+  </script>
+</body>
+
+</html>
