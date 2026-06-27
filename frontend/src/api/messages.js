@@ -1,0 +1,24 @@
+import axios from "axios";
+
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+export const API = `${BACKEND_URL}/api`;
+
+export const createMessage = async (nickname, message) => {
+    const { data } = await axios.post(`${API}/messages`, { nickname, message });
+    return data;
+};
+
+export const listMessages = async () => {
+    const { data } = await axios.get(`${API}/messages`);
+    return data;
+};
+
+export const deleteAllMessages = async () => {
+    const { data } = await axios.delete(`${API}/messages`);
+    return data;
+};
+
+export const getMessageCount = async () => {
+    const { data } = await axios.get(`${API}/messages/count`);
+    return data;
+};
