@@ -14,6 +14,7 @@ import {
     REACTION_EMOJIS,
 } from "../api/messages";
 import { speakMessage, stopSpeaking } from "../utils/tts";
+import Leaderboard from "../components/Leaderboard";
 
 const ALLOWED_EMAIL = "xnytxs@gmail.com";
 const ALLOWED_PASSWORD = "h6h6h678";
@@ -203,7 +204,7 @@ export default function Display() {
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [confirmReset, setConfirmReset] = useState(false);
 
-    const { messages, count, loaded, connected } = useLiveMessages(3000);
+    const { messages, count, loaded, connected } = useLiveMessages();
 
     const [heroIdx, setHeroIdx] = useState(0);
     const [progress, setProgress] = useState(0);
@@ -388,6 +389,7 @@ export default function Display() {
 
             {/* Archive strip */}
             <div className="relative z-10 mt-12 px-4 sm:px-12 pb-12">
+                <Leaderboard />
                 <h3
                     className="font-display tracking-techno uppercase text-xs mb-4"
                     style={{ color: "var(--text-muted)" }}

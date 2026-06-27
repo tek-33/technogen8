@@ -3,17 +3,23 @@ import "@/index.css";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Submit from "./pages/Submit";
 import Display from "./pages/Display";
+import { LiveMessagesProvider } from "./contexts/LiveMessagesContext";
 
 function App() {
     return (
         <div className="App">
-            <BrowserRouter>
-                <Routes>
-                    <Route path="/" element={<Submit />} />
-                    <Route path="/display" element={<Display />} />
-                    <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
-            </BrowserRouter>
+            <LiveMessagesProvider>
+                <BrowserRouter>
+                    <Routes>
+                        <Route path="/" element={<Submit />} />
+                        <Route path="/display" element={<Display />} />
+                        <Route
+                            path="*"
+                            element={<Navigate to="/" replace />}
+                        />
+                    </Routes>
+                </BrowserRouter>
+            </LiveMessagesProvider>
         </div>
     );
 }

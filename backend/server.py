@@ -88,11 +88,20 @@ class Message(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     nickname: str
     message: str
-    timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    # Native datetime; FastAPI/Pydantic serialize to ISO-8601 in JSON,
+    # MongoDB stores as native BSON Date for proper locale-proof ordering.
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     reactions: Dict[str, int] = Field(default_factory=dict)
 
 
 ALLOWED_EMOJIS = {"🔥", "❤️", "✨", "🎉", "🤯", "👏", "💜", "🚀"}
+
+
+def _ensure_aware(dt: datetime) -> datetime:
+    """Mongo strips tzinfo on read; treat naïve datetimes as UTC."""
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
 
 
 # ---------- Default routes ----------
@@ -105,6 +114,7 @@ async def root():
 async def create_status_check(input: StatusCheckCreate):
     status_obj = StatusCheck(**input.model_dump())
     doc = status_obj.model_dump()
+    # status_checks already used ISO string in v1; keep behaviour for that collection
     doc['timestamp'] = doc['timestamp'].isoformat()
     await db.status_checks.insert_one(doc)
     return status_obj
@@ -123,7 +133,9 @@ async def get_status_checks():
 @api_router.post("/messages", response_model=Message)
 async def create_message(payload: MessageCreate):
     msg = Message(nickname=payload.nickname, message=payload.message)
-    await db.messages.insert_one(msg.model_dump())
+    # Store native datetime → BSON Date in Mongo
+    doc = msg.model_dump()
+    await db.messages.insert_one(doc)
     await _broadcast("message.created", {"id": msg.id})
     return msg
 
@@ -131,9 +143,12 @@ async def create_message(payload: MessageCreate):
 @api_router.get("/messages", response_model=List[Message])
 async def list_messages():
     docs = await db.messages.find({}, {"_id": 0}).sort("timestamp", 1).to_list(2000)
-    # Backfill missing reactions field
     for d in docs:
         d.setdefault("reactions", {})
+        # Mongo returns naïve UTC datetimes; re-attach tzinfo for pydantic
+        ts = d.get("timestamp")
+        if isinstance(ts, datetime):
+            d["timestamp"] = _ensure_aware(ts)
     return docs
 
 
@@ -147,7 +162,9 @@ async def delete_all_messages():
 @api_router.get("/messages/count")
 async def message_count():
     total = await db.messages.count_documents({})
-    today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    today_start = datetime.now(timezone.utc).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
     today = await db.messages.count_documents({"timestamp": {"$gte": today_start}})
     return {"total": total, "today": today}
 
@@ -166,6 +183,9 @@ async def react_to_message(msg_id: str, payload: ReactionCreate):
     if not result:
         raise HTTPException(status_code=404, detail="message not found")
     result.setdefault("reactions", {})
+    ts = result.get("timestamp")
+    if isinstance(ts, datetime):
+        result["timestamp"] = _ensure_aware(ts)
     await _broadcast("reaction.added", {"id": msg_id, "emoji": emoji})
     return result
 
@@ -178,7 +198,6 @@ async def messages_stream(request: Request):
 
     async def event_gen():
         try:
-            # initial hello so the client knows the channel is open
             yield "event: hello\ndata: {}\n\n"
             while True:
                 if await request.is_disconnected():
@@ -187,7 +206,6 @@ async def messages_stream(request: Request):
                     evt = await asyncio.wait_for(queue.get(), timeout=15.0)
                     yield f"event: {evt['type']}\ndata: {json.dumps(evt['data'])}\n\n"
                 except asyncio.TimeoutError:
-                    # keep-alive comment
                     yield ": keep-alive\n\n"
         finally:
             subscribers.discard(queue)
@@ -218,6 +236,33 @@ logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
+
+
+@app.on_event("startup")
+async def migrate_string_timestamps():
+    """Convert legacy ISO-string timestamps to native BSON Date."""
+    try:
+        cursor = db.messages.find(
+            {"timestamp": {"$type": "string"}},
+            {"_id": 1, "timestamp": 1},
+        )
+        migrated = 0
+        async for doc in cursor:
+            try:
+                dt = datetime.fromisoformat(doc["timestamp"])
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                await db.messages.update_one(
+                    {"_id": doc["_id"]},
+                    {"$set": {"timestamp": dt}},
+                )
+                migrated += 1
+            except Exception as e:
+                logger.warning("Skipping timestamp migration for %s: %s", doc.get("_id"), e)
+        if migrated:
+            logger.info("Migrated %d message timestamps to BSON Date.", migrated)
+    except Exception as e:
+        logger.exception("Timestamp migration failed: %s", e)
 
 
 @app.on_event("shutdown")

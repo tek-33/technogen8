@@ -23,7 +23,7 @@ export default function Submit() {
     const [submitting, setSubmitting] = useState(false);
     const [toast, setToast] = useState("");
     const [cooldown, setCooldown] = useState(0);
-    const { count } = useLiveMessages(5000);
+    const { count } = useLiveMessages();
     const tickRef = useRef(null);
 
     // Cooldown ticker
