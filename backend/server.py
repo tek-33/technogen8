@@ -200,7 +200,10 @@ async def react_to_message(msg_id: str, payload: ReactionCreate, request: Reques
     emoji = payload.emoji
     if emoji not in ALLOWED_EMOJIS:
         raise HTTPException(status_code=400, detail="emoji not allowed")
-    ip = request.client.host if request.client else "unknown"
+    ip = (
+        request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        or (request.client.host if request.client else "unknown")
+    )
     retry_after = await _check_rate_limit(ip)
     if retry_after is not None:
         raise HTTPException(
