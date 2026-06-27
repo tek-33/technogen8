@@ -11,10 +11,11 @@ import { useLiveMessages } from "../hooks/useLiveMessages";
 import {
     deleteAllMessages,
     reactToMessage,
-    REACTION_EMOJIS,
+    exportCsvUrl,
 } from "../api/messages";
 import { speakMessage, stopSpeaking } from "../utils/tts";
 import Leaderboard from "../components/Leaderboard";
+import ArchiveItem from "../components/ArchiveItem";
 
 const ALLOWED_EMAIL = "xnytxs@gmail.com";
 const ALLOWED_PASSWORD = "h6h6h678";
@@ -159,39 +160,7 @@ const ResetConfirm = ({ onConfirm, onCancel }) => (
     </div>
 );
 
-const ReactionBar = ({ msg, onReact }) => {
-    const reactions = msg.reactions || {};
-    return (
-        <div className="flex flex-wrap gap-1.5 mt-2">
-            {REACTION_EMOJIS.map((e) => {
-                const c = reactions[e] || 0;
-                return (
-                    <button
-                        key={e}
-                        type="button"
-                        className="td-reaction"
-                        onClick={(ev) => {
-                            ev.stopPropagation();
-                            onReact(msg.id, e);
-                        }}
-                        data-testid={`react-${msg.id}-${e}`}
-                        aria-label={`React with ${e}`}
-                    >
-                        <span className="td-reaction-emoji">{e}</span>
-                        {c > 0 && (
-                            <span
-                                className="td-reaction-count"
-                                data-testid={`react-count-${msg.id}-${e}`}
-                            >
-                                {c}
-                            </span>
-                        )}
-                    </button>
-                );
-            })}
-        </div>
-    );
-};
+const ReactionBar = null; // moved to components/ArchiveItem.jsx
 
 export default function Display() {
     const { light, toggle } = useTheme();
@@ -321,6 +290,15 @@ export default function Display() {
                         {isFullscreen ? "Exit Full" : "Fullscreen"}
                     </button>
                     <ThemeToggle light={light} onToggle={toggle} />
+                    <a
+                        className="td-btn-ghost"
+                        href={exportCsvUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="export-csv-btn"
+                    >
+                        Export CSV
+                    </a>
                     <button
                         className="td-btn-ghost"
                         onClick={() => setConfirmReset(true)}
@@ -409,27 +387,11 @@ export default function Display() {
                         </div>
                     )}
                     {archive.map((m) => (
-                        <div
+                        <ArchiveItem
                             key={m.id}
-                            className="td-archive-item"
-                            data-testid={`archive-item-${m.id}`}
-                        >
-                            <div className="flex items-baseline gap-3">
-                                <span
-                                    className="font-display text-xs tracking-techno uppercase"
-                                    style={{ color: "var(--accent-gold)" }}
-                                >
-                                    {m.nickname}
-                                </span>
-                                <span
-                                    className="text-sm flex-1"
-                                    style={{ color: "var(--text-primary)" }}
-                                >
-                                    {m.message}
-                                </span>
-                            </div>
-                            <ReactionBar msg={m} onReact={handleReact} />
-                        </div>
+                            msg={m}
+                            onReact={handleReact}
+                        />
                     ))}
                 </div>
             </div>

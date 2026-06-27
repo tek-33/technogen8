@@ -1,12 +1,16 @@
 from fastapi import FastAPI, APIRouter, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, PlainTextResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import asyncio
+import csv
+import io
 import json
 import logging
+import time
+from collections import deque
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 from typing import List, Dict, Optional
@@ -96,6 +100,28 @@ class Message(BaseModel):
 
 ALLOWED_EMOJIS = {"🔥", "❤️", "✨", "🎉", "🤯", "👏", "💜", "🚀"}
 
+# ---------- In-memory reaction rate limit ----------
+# Sliding window: max REACT_LIMIT events per REACT_WINDOW_SEC per client IP.
+REACT_LIMIT = int(os.environ.get("REACT_RATE_LIMIT", "30"))
+REACT_WINDOW_SEC = int(os.environ.get("REACT_RATE_WINDOW_SEC", "60"))
+_react_hits: "Dict[str, deque]" = {}
+_react_lock = asyncio.Lock()
+
+
+async def _check_rate_limit(ip: str) -> Optional[int]:
+    """Return retry-after seconds if rate-limited, else None."""
+    now = time.time()
+    async with _react_lock:
+        hits = _react_hits.setdefault(ip, deque())
+        # Prune older than the window
+        while hits and now - hits[0] > REACT_WINDOW_SEC:
+            hits.popleft()
+        if len(hits) >= REACT_LIMIT:
+            oldest = hits[0]
+            return max(1, int(REACT_WINDOW_SEC - (now - oldest)))
+        hits.append(now)
+        return None
+
 
 def _ensure_aware(dt: datetime) -> datetime:
     """Mongo strips tzinfo on read; treat naïve datetimes as UTC."""
@@ -170,10 +196,18 @@ async def message_count():
 
 
 @api_router.post("/messages/{msg_id}/react", response_model=Message)
-async def react_to_message(msg_id: str, payload: ReactionCreate):
+async def react_to_message(msg_id: str, payload: ReactionCreate, request: Request):
     emoji = payload.emoji
     if emoji not in ALLOWED_EMOJIS:
         raise HTTPException(status_code=400, detail="emoji not allowed")
+    ip = request.client.host if request.client else "unknown"
+    retry_after = await _check_rate_limit(ip)
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail=f"too many reactions; try again in {retry_after}s",
+            headers={"Retry-After": str(retry_after)},
+        )
     result = await db.messages.find_one_and_update(
         {"id": msg_id},
         {"$inc": {f"reactions.{emoji}": 1}},
@@ -188,6 +222,44 @@ async def react_to_message(msg_id: str, payload: ReactionCreate):
         result["timestamp"] = _ensure_aware(ts)
     await _broadcast("reaction.added", {"id": msg_id, "emoji": emoji})
     return result
+
+
+# ---------- CSV export ----------
+@api_router.get("/messages/export.csv")
+async def export_messages_csv():
+    """Export all messages with reactions as a CSV for post-event analytics."""
+    docs = await db.messages.find({}, {"_id": 0}).sort("timestamp", 1).to_list(5000)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    columns = ["id", "nickname", "message", "timestamp", "total_reactions"] + sorted(
+        ALLOWED_EMOJIS
+    )
+    writer.writerow(columns)
+    for d in docs:
+        reactions = d.get("reactions") or {}
+        total = sum(int(v or 0) for v in reactions.values())
+        ts = d.get("timestamp")
+        if isinstance(ts, datetime):
+            ts = _ensure_aware(ts).isoformat()
+        writer.writerow(
+            [
+                d.get("id", ""),
+                d.get("nickname", ""),
+                d.get("message", ""),
+                ts or "",
+                total,
+            ]
+            + [int(reactions.get(e, 0) or 0) for e in sorted(ALLOWED_EMOJIS)]
+        )
+    csv_text = buf.getvalue()
+    today_tag = datetime.now(timezone.utc).strftime("%Y%m%d")
+    return PlainTextResponse(
+        csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="technodonate-{today_tag}.csv"'
+        },
+    )
 
 
 # ---------- SSE stream ----------

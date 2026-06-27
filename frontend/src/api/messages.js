@@ -29,5 +29,6 @@ export const reactToMessage = async (id, emoji) => {
 };
 
 export const streamUrl = `${API}/messages/stream`;
+export const exportCsvUrl = `${API}/messages/export.csv`;
 
 export const REACTION_EMOJIS = ["🔥", "❤️", "✨", "🎉", "🤯", "👏", "💜", "🚀"];
