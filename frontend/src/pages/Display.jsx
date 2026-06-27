@@ -7,13 +7,18 @@ import {
     ThemeToggle,
 } from "../components/StatusBadges";
 import { useTheme } from "../hooks/useTheme";
-import { usePollMessages } from "../hooks/usePollMessages";
-import { deleteAllMessages } from "../api/messages";
+import { useLiveMessages } from "../hooks/useLiveMessages";
+import {
+    deleteAllMessages,
+    reactToMessage,
+    REACTION_EMOJIS,
+} from "../api/messages";
 import { speakMessage, stopSpeaking } from "../utils/tts";
 
 const ALLOWED_EMAIL = "xnytxs@gmail.com";
 const ALLOWED_PASSWORD = "h6h6h678";
 const AUTH_KEY = "display_auth";
+const TTS_KEY = "td_tts";
 const HERO_MS = 6000;
 
 const LoginGate = ({ onSuccess }) => {
@@ -153,26 +158,57 @@ const ResetConfirm = ({ onConfirm, onCancel }) => (
     </div>
 );
 
+const ReactionBar = ({ msg, onReact }) => {
+    const reactions = msg.reactions || {};
+    return (
+        <div className="flex flex-wrap gap-1.5 mt-2">
+            {REACTION_EMOJIS.map((e) => {
+                const c = reactions[e] || 0;
+                return (
+                    <button
+                        key={e}
+                        type="button"
+                        className="td-reaction"
+                        onClick={(ev) => {
+                            ev.stopPropagation();
+                            onReact(msg.id, e);
+                        }}
+                        data-testid={`react-${msg.id}-${e}`}
+                        aria-label={`React with ${e}`}
+                    >
+                        <span className="td-reaction-emoji">{e}</span>
+                        {c > 0 && (
+                            <span
+                                className="td-reaction-count"
+                                data-testid={`react-count-${msg.id}-${e}`}
+                            >
+                                {c}
+                            </span>
+                        )}
+                    </button>
+                );
+            })}
+        </div>
+    );
+};
+
 export default function Display() {
     const { light, toggle } = useTheme();
     const [authed, setAuthed] = useState(
         () => sessionStorage.getItem(AUTH_KEY) === "true",
     );
-    const [ttsOn, setTtsOn] = useState(true);
+    const [ttsOn, setTtsOn] = useState(
+        () => sessionStorage.getItem(TTS_KEY) === "true",
+    );
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [confirmReset, setConfirmReset] = useState(false);
 
-    const { messages, count, loaded, connected } = usePollMessages(1500);
+    const { messages, count, loaded, connected } = useLiveMessages(3000);
 
-    // Hero queue state — we track which messages we've already displayed by id
-    const [displayedIds, setDisplayedIds] = useState(() => new Set());
     const [heroIdx, setHeroIdx] = useState(0);
     const [progress, setProgress] = useState(0);
     const timerRef = useRef(null);
 
-    // Determine the current hero (first message that hasn't yet finished its hero run)
-    // Strategy: heroIdx points into messages[]. When messages[heroIdx] exists, show it.
-    // When it finishes, increment heroIdx.
     const currentHero =
         heroIdx < messages.length ? messages[heroIdx] : null;
     const archive = useMemo(
@@ -180,7 +216,13 @@ export default function Display() {
         [messages, heroIdx],
     );
 
-    // Speak TTS when a new hero arrives
+    // Persist tts toggle
+    useEffect(() => {
+        sessionStorage.setItem(TTS_KEY, ttsOn ? "true" : "false");
+        if (!ttsOn) stopSpeaking();
+    }, [ttsOn]);
+
+    // Speak TTS when a new hero arrives (and tts is on)
     const spokenRef = useRef(null);
     useEffect(() => {
         if (!currentHero) return;
@@ -244,6 +286,13 @@ export default function Display() {
         setAuthed(false);
     };
 
+    const handleReact = async (id, emoji) => {
+        try {
+            await reactToMessage(id, emoji);
+            // SSE/polling will refresh state; no local optimistic update needed
+        } catch {}
+    };
+
     if (!authed) return <LoginGate onSuccess={() => setAuthed(true)} />;
 
     return (
@@ -257,11 +306,7 @@ export default function Display() {
                 <div className="flex items-center gap-2 flex-wrap">
                     <button
                         className="td-btn-ghost"
-                        onClick={() => {
-                            const next = !ttsOn;
-                            setTtsOn(next);
-                            if (!next) stopSpeaking();
-                        }}
+                        onClick={() => setTtsOn((v) => !v)}
                         aria-pressed={ttsOn}
                         data-testid="tts-toggle"
                     >
@@ -350,7 +395,7 @@ export default function Display() {
                     Archive
                 </h3>
                 <div
-                    className="flex flex-col gap-2 max-h-[28vh] overflow-y-auto pr-2"
+                    className="flex flex-col gap-2 max-h-[36vh] overflow-y-auto pr-2"
                     data-testid="archive-strip"
                 >
                     {archive.length === 0 && (
@@ -364,20 +409,24 @@ export default function Display() {
                     {archive.map((m) => (
                         <div
                             key={m.id}
-                            className="td-archive-item flex items-baseline gap-3"
+                            className="td-archive-item"
+                            data-testid={`archive-item-${m.id}`}
                         >
-                            <span
-                                className="font-display text-xs tracking-techno uppercase"
-                                style={{ color: "var(--accent-gold)" }}
-                            >
-                                {m.nickname}
-                            </span>
-                            <span
-                                className="text-sm flex-1"
-                                style={{ color: "var(--text-primary)" }}
-                            >
-                                {m.message}
-                            </span>
+                            <div className="flex items-baseline gap-3">
+                                <span
+                                    className="font-display text-xs tracking-techno uppercase"
+                                    style={{ color: "var(--accent-gold)" }}
+                                >
+                                    {m.nickname}
+                                </span>
+                                <span
+                                    className="text-sm flex-1"
+                                    style={{ color: "var(--text-primary)" }}
+                                >
+                                    {m.message}
+                                </span>
+                            </div>
+                            <ReactionBar msg={m} onReact={handleReact} />
                         </div>
                     ))}
                 </div>

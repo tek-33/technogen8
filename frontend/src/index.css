@@ -466,6 +466,46 @@ body,
     }
 }
 
+/* ====== Emoji reactions ====== */
+.td-reaction {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgba(0, 229, 255, 0.04);
+    border: 1px solid rgba(0, 229, 255, 0.18);
+    color: var(--text-primary);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    line-height: 1;
+}
+.td-reaction:hover {
+    background: rgba(0, 229, 255, 0.12);
+    border-color: rgba(0, 229, 255, 0.55);
+    transform: translateY(-1px);
+}
+.td-reaction:active {
+    transform: scale(0.92);
+}
+.td-reaction-emoji {
+    font-size: 14px;
+    line-height: 1;
+}
+.td-reaction-count {
+    font-family: "Orbitron", sans-serif;
+    font-size: 11px;
+    color: var(--accent-cyan);
+    letter-spacing: 0.06em;
+    padding-left: 2px;
+}
+body.td-light .td-reaction {
+    background: rgba(0, 100, 180, 0.06);
+    border-color: rgba(0, 100, 180, 0.22);
+    color: #0a1530;
+}
+
 /* ====== Toast ====== */
 .td-toast {
     position: fixed;

@@ -8,7 +8,8 @@ import {
 } from "../components/StatusBadges";
 import { useTheme } from "../hooks/useTheme";
 import { hasProfanity } from "../utils/profanity";
-import { createMessage, getMessageCount } from "../api/messages";
+import { createMessage } from "../api/messages";
+import { useLiveMessages } from "../hooks/useLiveMessages";
 
 const COOLDOWN_MS = 10000;
 const MAX_NICK = 30;
@@ -22,21 +23,8 @@ export default function Submit() {
     const [submitting, setSubmitting] = useState(false);
     const [toast, setToast] = useState("");
     const [cooldown, setCooldown] = useState(0);
-    const [count, setCount] = useState({ total: 0, today: 0 });
+    const { count } = useLiveMessages(5000);
     const tickRef = useRef(null);
-
-    // Poll counters every 3s
-    useEffect(() => {
-        const tick = async () => {
-            try {
-                const cnt = await getMessageCount();
-                setCount(cnt);
-            } catch {}
-        };
-        tick();
-        const id = setInterval(tick, 3000);
-        return () => clearInterval(id);
-    }, []);
 
     // Cooldown ticker
     useEffect(() => {

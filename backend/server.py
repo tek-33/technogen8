@@ -1,12 +1,15 @@
-from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi import FastAPI, APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
+import asyncio
+import json
 import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict, field_validator
-from typing import List
+from pydantic import BaseModel, Field, ConfigDict, model_validator
+from typing import List, Dict, Optional
 import uuid
 from datetime import datetime, timezone
 
@@ -22,6 +25,20 @@ db = client[os.environ['DB_NAME']]
 app = FastAPI(title="TechnoDonate API")
 api_router = APIRouter(prefix="/api")
 
+# ---------- Pub/Sub for SSE ----------
+subscribers: "set[asyncio.Queue]" = set()
+
+
+async def _broadcast(event_type: str, payload: Optional[dict] = None):
+    dead = []
+    for q in list(subscribers):
+        try:
+            q.put_nowait({"type": event_type, "data": payload or {}})
+        except asyncio.QueueFull:
+            dead.append(q)
+    for q in dead:
+        subscribers.discard(q)
+
 
 # ---------- Models ----------
 class StatusCheck(BaseModel):
@@ -36,13 +53,34 @@ class StatusCheckCreate(BaseModel):
 
 
 class MessageCreate(BaseModel):
-    nickname: str = Field(..., min_length=1, max_length=30)
-    message: str = Field(..., min_length=1, max_length=200)
+    nickname: str
+    message: str
 
-    @field_validator("nickname", "message")
+    @model_validator(mode="before")
     @classmethod
-    def _strip(cls, v: str) -> str:
-        return v.strip()
+    def _strip_inputs(cls, data):
+        if isinstance(data, dict):
+            for k in ("nickname", "message"):
+                v = data.get(k)
+                if isinstance(v, str):
+                    data[k] = v.strip()
+        return data
+
+    @model_validator(mode="after")
+    def _validate_lengths(self):
+        if not self.nickname:
+            raise ValueError("nickname is required")
+        if not self.message:
+            raise ValueError("message is required")
+        if len(self.nickname) > 30:
+            raise ValueError("nickname must be ≤ 30 characters")
+        if len(self.message) > 200:
+            raise ValueError("message must be ≤ 200 characters")
+        return self
+
+
+class ReactionCreate(BaseModel):
+    emoji: str = Field(..., min_length=1, max_length=8)
 
 
 class Message(BaseModel):
@@ -51,6 +89,10 @@ class Message(BaseModel):
     nickname: str
     message: str
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    reactions: Dict[str, int] = Field(default_factory=dict)
+
+
+ALLOWED_EMOJIS = {"🔥", "❤️", "✨", "🎉", "🤯", "👏", "💜", "🚀"}
 
 
 # ---------- Default routes ----------
@@ -80,22 +122,25 @@ async def get_status_checks():
 # ---------- TechnoDonate routes ----------
 @api_router.post("/messages", response_model=Message)
 async def create_message(payload: MessageCreate):
-    if not payload.nickname or not payload.message:
-        raise HTTPException(status_code=400, detail="nickname and message required")
     msg = Message(nickname=payload.nickname, message=payload.message)
     await db.messages.insert_one(msg.model_dump())
+    await _broadcast("message.created", {"id": msg.id})
     return msg
 
 
 @api_router.get("/messages", response_model=List[Message])
 async def list_messages():
     docs = await db.messages.find({}, {"_id": 0}).sort("timestamp", 1).to_list(2000)
+    # Backfill missing reactions field
+    for d in docs:
+        d.setdefault("reactions", {})
     return docs
 
 
 @api_router.delete("/messages")
 async def delete_all_messages():
     result = await db.messages.delete_many({})
+    await _broadcast("messages.reset", {"deleted": result.deleted_count})
     return {"deleted": result.deleted_count}
 
 
@@ -105,6 +150,57 @@ async def message_count():
     today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
     today = await db.messages.count_documents({"timestamp": {"$gte": today_start}})
     return {"total": total, "today": today}
+
+
+@api_router.post("/messages/{msg_id}/react", response_model=Message)
+async def react_to_message(msg_id: str, payload: ReactionCreate):
+    emoji = payload.emoji
+    if emoji not in ALLOWED_EMOJIS:
+        raise HTTPException(status_code=400, detail="emoji not allowed")
+    result = await db.messages.find_one_and_update(
+        {"id": msg_id},
+        {"$inc": {f"reactions.{emoji}": 1}},
+        return_document=True,
+        projection={"_id": 0},
+    )
+    if not result:
+        raise HTTPException(status_code=404, detail="message not found")
+    result.setdefault("reactions", {})
+    await _broadcast("reaction.added", {"id": msg_id, "emoji": emoji})
+    return result
+
+
+# ---------- SSE stream ----------
+@api_router.get("/messages/stream")
+async def messages_stream(request: Request):
+    queue: asyncio.Queue = asyncio.Queue(maxsize=200)
+    subscribers.add(queue)
+
+    async def event_gen():
+        try:
+            # initial hello so the client knows the channel is open
+            yield "event: hello\ndata: {}\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    evt = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    yield f"event: {evt['type']}\ndata: {json.dumps(evt['data'])}\n\n"
+                except asyncio.TimeoutError:
+                    # keep-alive comment
+                    yield ": keep-alive\n\n"
+        finally:
+            subscribers.discard(queue)
+
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
 
 
 app.include_router(api_router)

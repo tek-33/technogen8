@@ -22,3 +22,12 @@ export const getMessageCount = async () => {
     const { data } = await axios.get(`${API}/messages/count`);
     return data;
 };
+
+export const reactToMessage = async (id, emoji) => {
+    const { data } = await axios.post(`${API}/messages/${id}/react`, { emoji });
+    return data;
+};
+
+export const streamUrl = `${API}/messages/stream`;
+
+export const REACTION_EMOJIS = ["🔥", "❤️", "✨", "🎉", "🤯", "👏", "💜", "🚀"];
